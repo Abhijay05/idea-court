@@ -14,7 +14,10 @@ const W = 1600; const H = 900;
 const meta = JSON.parse(readFileSync(join(WORK, 'meta.json'), 'utf8')); // { cues: [{key, at, dur}], frames: [{file, at}], end }
 
 // Narrated windows (with a little padding) play at 1x; everything else at SPEED.
-const windows = meta.cues.map((c) => [Math.max(0, c.at - 0.6), c.at + c.dur + 0.8]).sort((a, b) => a[0] - b[0]);
+// Agents' spoken lines (if voiced by agent-voices.mjs) also play at normal speed.
+const speech = (meta.speech || []).filter((l) => l.file && existsSync(join(WORK, l.file)));
+const windows = [...meta.cues.map((c) => [Math.max(0, c.at - 0.6), c.at + c.dur + 0.8]), ...speech.map((l) => [Math.max(0, l.at - 0.3), l.at + l.dur + 0.4])]
+  .sort((a, b) => a[0] - b[0]).reduce((acc, w) => { const last = acc.at(-1); if (last && w[0] <= last[1]) last[1] = Math.max(last[1], w[1]); else acc.push([...w]); return acc; }, []);
 function mapTime(t) {
   let out = 0; let cur = 0;
   for (const [a, b] of windows) {
@@ -51,7 +54,19 @@ meta.cues.forEach((c, i) => {
   inputs.push('-i', join(WORK, `${c.key}.aiff`));
   delays.push(`[${i + 2}:a]adelay=${ms}|${ms}[a${i}]`);
 });
-const filter = `${delays.join(';')};${meta.cues.map((_, i) => `[a${i}]`).join('')}amix=inputs=${meta.cues.length}:normalize=0[aout];`
+// Agents' voices: each line delayed to its moment, mixed, then ducked whenever the narrator speaks.
+const base = 2 + meta.cues.length;
+speech.forEach((l, j) => {
+  const ms = Math.round(mapTime(l.at) * 1000);
+  inputs.push('-i', join(WORK, l.file));
+  delays.push(`[${base + j}:a]atrim=duration=${l.dur.toFixed(2)},afade=t=out:st=${Math.max(0, l.dur - 0.15).toFixed(2)}:d=0.15,adelay=${ms}|${ms}[s${j}]`);
+});
+const narration = `${meta.cues.map((_, i) => `[a${i}]`).join('')}amix=inputs=${meta.cues.length}:normalize=0`;
+const audio = speech.length
+  ? `${narration},asplit=2[narr1][narr2];${speech.map((_, j) => `[s${j}]`).join('')}amix=inputs=${speech.length}:normalize=0,volume=0.9[agents];`
+    + `[agents][narr1]sidechaincompress=threshold=0.02:ratio=9:attack=15:release=350:makeup=1[ducked];[ducked][narr2]amix=inputs=2:normalize=0,alimiter=limit=0.95[aout];`
+  : `${narration}[aout];`;
+const filter = `${delays.join(';')};${audio}`
   + `[0:v]scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=0xfbf8f2[bg];`
   + `[1:v]format=rgba[lbl];[bg][lbl]overlay=W-w-4:H-h-8,format=yuv420p[vout]`;
 execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', join(WORK, 'frames-timed.txt'), '-i', labelPng, ...inputs,
