@@ -1,0 +1,25 @@
+{
+  "name": "idea-court",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "test": "node --test",
+    "demo": "node demo.js",
+    "build": "node scripts/build-ui.mjs",
+    "local": "node scripts/build-ui.mjs --local && node scripts/local-server.mjs",
+    "trial": "node scripts/local-trial.mjs",
+    "check-ai": "node scripts/check-ai.mjs",
+    "video": "node scripts/record-demo.mjs"
+  },
+  "dependencies": {
+    "@forge/api": "^8.6.1",
+    "@forge/bridge": "^7.5.1",
+    "@forge/kvs": "^2.1.5",
+    "@forge/resolver": "^2.0.2"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

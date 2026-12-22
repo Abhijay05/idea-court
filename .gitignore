@@ -1,0 +1,11 @@
+node_modules/
+.env
+.env.*
+*.log
+static/courtroom/build/
+.DS_Store
+MY-TODO.md
+static/courtroom/local/
+VIDEO-SCRIPT.md
+DEVPOST.md
+video/

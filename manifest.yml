@@ -1,0 +1,123 @@
+modules:
+  jira:globalPage:
+    - key: idea-court-page
+      resource: courtroom
+      resolver:
+        function: resolver
+      title: Idea Court
+      layout: blank
+
+  rovo:agent:
+    - key: idea-court-counsel
+      name: Idea Court Counsel
+      description: Coaches you before a retrial. Explains why a department won a point
+        in your Idea Court trial, and checks claims against your Jira records.
+      prompt: resource:rovo-prompts;counsel.txt
+      conversationStarters:
+        - Why did Finance win that point in my last trial?
+        - How do I answer the strongest objection before my retrial?
+        - "Check this claim: billing projects take 14 weeks"
+      actions:
+        - check-claim
+        - find-witnesses
+        - get-trial
+
+  action:
+    - key: check-claim
+      name: Check a claim against Jira
+      function: check-claim-fn
+      actionVerb: GET
+      description: Checks whether a statement with numbers about past work (like
+        "PAY-88 took 13 weeks") is supported by the Jira issues it names.
+        Returns SUPPORTED or NOT SUPPORTED with what the records say.
+      inputs:
+        statement:
+          title: Statement
+          type: string
+          required: true
+          description: The sentence to check, including the Jira issue keys it relies on.
+        recordKeys:
+          title: Record keys
+          type: string
+          required: false
+          description: Extra Jira issue keys to check against, separated by commas.
+    - key: find-witnesses
+      name: Find similar past projects
+      function: find-witnesses-fn
+      actionVerb: GET
+      description: |
+        Finds past projects similar to an idea, with their planned and actual weeks and costs, from Idea Court records in Jira.
+      inputs:
+        idea:
+          title: Idea
+          type: string
+          required: true
+          description: A short description of the idea.
+        project:
+          title: Jira project key
+          type: string
+          required: false
+          description: The Jira project to search. Defaults to the Idea Court sample
+            project.
+    - key: get-trial
+      name: Get my Idea Court trial
+      function: get-trial-fn
+      actionVerb: GET
+      description: |
+        Gets the objections, rulings, struck claims and gaps from the user's own Idea Court trial. Defaults to their latest trial.
+      inputs:
+        trialId:
+          title: Trial ID
+          type: string
+          required: false
+          description: A trial ID. Leave empty for the latest trial.
+
+  rovo:mcp:
+    - key: idea-court-mcp
+      name: Idea Court Clerk
+      tools:
+        - check-claim
+        - find-witnesses
+        - get-trial
+
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: check-claim-fn
+      handler: index.checkClaimAction
+    - key: find-witnesses-fn
+      handler: index.findWitnessesAction
+    - key: get-trial-fn
+      handler: index.getTrialAction
+
+resources:
+  - key: courtroom
+    path: static/courtroom/build
+  - key: rovo-prompts
+    path: rovo
+
+app:
+  id: ari:cloud:ecosystem::app/3afdcd34-0201-4600-908a-508d8637b38c
+  rovo:
+    tag: idcourt
+    description: Fact-check numbers against Jira records and review your Idea Court trials.
+    keywords:
+      - fact-check
+      - jira
+      - idea review
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - storage:app
+  external:
+    fetch:
+      backend:
+        - address: generativelanguage.googleapis.com
+        - address: api.groq.com
