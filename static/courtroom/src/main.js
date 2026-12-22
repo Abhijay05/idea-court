@@ -442,10 +442,7 @@ function courtView() {
   const t = S.trial;
   const busy = S.running || Boolean(S.playing);
   const think = !S.playing && thinkingRole();
-  const record = h('div', { class: 'record', role: 'log', 'aria-live': 'polite', 'aria-label': 'The court record' },
-    t.transcript.filter((e) => S.spoken.has(e.id)).map(entryView),
-    think ? h('div', { class: 'entry thinking', style: { '--c': colorOf(think) } }, avatar(think, 34),
-      h('div', { class: 'body' }, h('div', { class: 'who' }, think), h('div', { class: 'text typing' }, think === 'Judge' ? 'weighing the points' : 'searching the records and preparing an argument', h('span', { class: 'typing-dots' }, h('i'), h('i'), h('i'))))) : null);
+  const record = recordPanel(t, think);
   const view = h('div', {},
     stepper(t.phase),
     t.modeNote ? h('p', { class: 'note' }, t.modeNote) : null,
@@ -456,8 +453,43 @@ function courtView() {
       h('p', {}, busy ? 'The court is in session. Every claim is checked by the Clerk before it appears.' : 'Waiting for the court.'),
       h('div', { class: 'row' }, h('button', { type: 'button', onclick: stopSpeaking }, 'Skip this line (Esc)'),
         !busy ? h('button', { type: 'button', class: 'primary', onclick: runCourt }, 'Continue') : null)));
-  setTimeout(() => { renderScene(); record.scrollTop = record.scrollHeight; });
+  setTimeout(renderScene);
   return view;
+}
+
+// The record panel is built once per trial and only grows: new entries are appended (and only they animate),
+// so it never jumps back to the top. It follows new entries only while you're at the bottom.
+function recordPanel(t, think) {
+  if (!S.rec || S.rec.trialId !== t.id) {
+    const el = h('div', { class: 'record', role: 'log', 'aria-live': 'polite', 'aria-label': 'The court record' });
+    S.rec = { trialId: t.id, el, ids: new Set(), thinking: null, top: 0, atBottom: true, grew: false };
+    el.addEventListener('scroll', () => { S.rec.top = el.scrollTop; S.rec.atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40; });
+  }
+  const rec = S.rec;
+  if (rec.thinking) { rec.thinking.remove(); rec.thinking = null; }
+  for (const e of t.transcript) {
+    if (!S.spoken.has(e.id) || rec.ids.has(e.id)) continue;
+    const node = entryView(e);
+    node.classList.add('fresh');
+    rec.el.append(node); rec.ids.add(e.id); rec.grew = true;
+  }
+  if (think) {
+    rec.thinking = h('div', { class: 'entry thinking', style: { '--c': colorOf(think) } }, avatar(think, 34),
+      h('div', { class: 'body' }, h('div', { class: 'who' }, think), h('div', { class: 'text typing' }, think === 'Judge' ? 'weighing the points' : 'searching the records and preparing an argument', h('span', { class: 'typing-dots' }, h('i'), h('i'), h('i')))));
+    rec.el.append(rec.thinking); rec.grew = true;
+  }
+  return rec.el;
+}
+// Called right after the page is redrawn: put the record back where it was, then follow new entries smoothly.
+function settleRecord() {
+  const rec = S.rec;
+  if (!rec || !rec.el.isConnected) return;
+  rec.el.scrollTop = rec.top; // re-attaching a node can reset its scroll position
+  if (rec.grew && rec.atBottom) {
+    rec.el.scrollTo({ top: rec.el.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+  rec.grew = false;
+  setTimeout(() => { rec.el.querySelectorAll('.entry.fresh').forEach((n) => n.classList.remove('fresh')); }, 450);
 }
 
 function defenceView() {
@@ -554,6 +586,7 @@ function render() {
       : S.trial.phase === 'intake' ? intakeView()
         : courtView();
   app.replaceChildren(...messages().filter(Boolean), view);
+  settleRecord();
 }
 
 document.getElementById('mute').addEventListener('click', () => { S.muted = !S.muted; if (S.muted) stopSpeaking(); render(); });

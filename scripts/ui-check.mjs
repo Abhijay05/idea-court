@@ -80,6 +80,8 @@ try {
   await shot('2-pitch');
   await click('Start trial');
   step('Trial started. Waiting for the five openings…');
+  // Watch for the record panel jumping back to the top (it should only ever move down smoothly).
+  await js(`(() => { window.__jumps = 0; let max = 0; setInterval(() => { const r = document.querySelector('.record'); if (!r) return; max = Math.max(max, r.scrollTop); if (max > 200 && r.scrollTop < 20) { window.__jumps++; max = 0; } }, 40); return true; })()`);
   await waitFor(`[...document.querySelectorAll('h2')].some((x) => /^(Your defence|No objections remain)/.test(x.textContent))`, 'defence', 300000);
   const opening = await js(`[...document.querySelectorAll('.entry')].map((e) => e.className.replace('entry ', '') + ' | ' + e.innerText.replace(/\\s+/g, ' ').slice(0, 160)).join('\\n')`);
   console.log(opening.split('\n').map((l) => `    ${l}`).join('\n'));
@@ -107,6 +109,7 @@ try {
   await shot('5-verdict');
   step(`Rulings: ${await js(`[...document.querySelectorAll('.rulings tbody tr')].map((r) => r.children[0].textContent + '=' + r.children[1].textContent).join(', ')`)}`);
   step(`Badge: ${await js(`document.querySelector('#status').innerText.replace(/\\s+/g, ' ')`)}`);
+  step(`Record panel jumped to the top ${await js('window.__jumps')} time(s) (should be 0)`);
   console.log(errors.length ? `\nPAGE ERRORS:\n${errors.join('\n')}` : '\nNo page errors.');
 } catch (e) {
   console.log(`\nFAILED: ${e.message}`);
